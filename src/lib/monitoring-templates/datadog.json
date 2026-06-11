@@ -1,0 +1,70 @@
+{
+  "title": "AI Factory — ${project_name}",
+  "description": "ML model monitoring dashboard for ${project_name}",
+  "widgets": [
+    {
+      "id": 1,
+      "definition": {
+        "type": "timeseries",
+        "title": "Prediction Volume",
+        "requests": [
+          {
+            "formulas": [{ "formula": "query1" }],
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "query1",
+                "query": "sum:ml.predictions.count{project:${project_name}}.as_rate()"
+              }
+            ]
+          }
+        ]
+      },
+      "layout": { "x": 0, "y": 0, "width": 6, "height": 3 }
+    },
+    {
+      "id": 2,
+      "definition": {
+        "type": "timeseries",
+        "title": "Model Latency p95",
+        "requests": [
+          {
+            "formulas": [{ "formula": "query1" }],
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "query1",
+                "query": "p95:ml.inference.latency{project:${project_name}}"
+              }
+            ]
+          }
+        ]
+      },
+      "layout": { "x": 6, "y": 0, "width": 6, "height": 3 }
+    },
+    {
+      "id": 3,
+      "definition": {
+        "type": "query_value",
+        "title": "Data Drift Score",
+        "requests": [
+          {
+            "formulas": [{ "formula": "query1" }],
+            "queries": [
+              {
+                "data_source": "metrics",
+                "name": "query1",
+                "query": "avg:ml.data_drift.score{project:${project_name}}"
+              }
+            ]
+          }
+        ],
+        "precision": 2
+      },
+      "layout": { "x": 0, "y": 3, "width": 4, "height": 2 }
+    }
+  ],
+  "template_variables": [
+    { "name": "project", "default": "${project_name}" }
+  ]
+}

@@ -1,0 +1,99 @@
+{
+  "Comment": "AI Factory pipeline — steps 6-14. Used when deploying with AWS Step Functions instead of BullMQ.",
+  "StartAt": "PatternSelection",
+  "States": {
+    "PatternSelection": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-pattern-selection",
+      "ResultPath": "$.patternResult",
+      "Next": "ProvisionInfra",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 3, "IntervalSeconds": 5, "BackoffRate": 2 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "ProvisionInfra": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-provision-infra",
+      "ResultPath": "$.infraResult",
+      "Next": "BuildBuyCheck",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 30 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "BuildBuyCheck": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-build-buy-check",
+      "ResultPath": "$.buildBuyResult",
+      "Next": "CreateDevEnv",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 5 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "CreateDevEnv": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-create-dev-env",
+      "ResultPath": "$.devEnvResult",
+      "Next": "EvalHarness",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 10 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "EvalHarness": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-eval-harness",
+      "ResultPath": "$.evalResult",
+      "Next": "GovernanceGate",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 5 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "GovernanceGate": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sqs:sendMessage.waitForTaskToken",
+      "Parameters": {
+        "QueueUrl": "${GovernanceQueueUrl}",
+        "MessageBody": {
+          "taskToken.$": "$$.Task.Token",
+          "runId.$":     "$.runId",
+          "projectId.$": "$.projectId"
+        }
+      },
+      "HeartbeatSeconds": 604800,
+      "ResultPath": "$.governanceResult",
+      "Next": "SetupCICD",
+      "Catch": [{ "ErrorEquals": ["States.HeartbeatTimeout"], "Next": "GovernanceTimeout" }]
+    },
+    "SetupCICD": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-setup-cicd",
+      "ResultPath": "$.cicdResult",
+      "Next": "AdoptionKit",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 5 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "AdoptionKit": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-adoption-kit",
+      "ResultPath": "$.adoptionResult",
+      "Next": "WireMonitoring",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 5 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "WireMonitoring": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-wire-monitoring",
+      "ResultPath": "$.monitoringResult",
+      "Next": "Success",
+      "Retry": [{ "ErrorEquals": ["States.ALL"], "MaxAttempts": 2, "IntervalSeconds": 5 }],
+      "Catch": [{ "ErrorEquals": ["States.ALL"], "Next": "HandleFailure" }]
+    },
+    "Success": {
+      "Type": "Succeed"
+    },
+    "GovernanceTimeout": {
+      "Type": "Fail",
+      "Error":  "GovernanceGateTimeout",
+      "Cause": "Governance gate received no response within 7 days"
+    },
+    "HandleFailure": {
+      "Type": "Task",
+      "Resource": "arn:aws:lambda:::function:ai-factory-handle-failure",
+      "End": true
+    }
+  }
+}

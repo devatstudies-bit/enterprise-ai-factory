@@ -1,0 +1,83 @@
+{
+  "title": "AI Factory — ${project_name}",
+  "uid": "ai-factory-${project_id}",
+  "schemaVersion": 38,
+  "version": 1,
+  "refresh": "30s",
+  "tags": ["ai-factory", "ml"],
+  "panels": [
+    {
+      "id": 1,
+      "title": "Model Prediction Volume",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "sum(rate(model_predictions_total{project=\"${project_name}\"}[5m]))",
+          "legendFormat": "Predictions/sec"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Model Latency (p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(model_latency_seconds_bucket{project=\"${project_name}\"}[5m])) by (le))",
+          "legendFormat": "p95 latency"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Data Drift Score",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 6, "x": 0, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "model_data_drift_score{project=\"${project_name}\"}",
+          "legendFormat": "Drift"
+        }
+      ],
+      "options": {
+        "reduceOptions": { "calcs": ["lastNotNull"] },
+        "thresholds": { "mode": "absolute", "steps": [
+          { "color": "green", "value": null },
+          { "color": "yellow", "value": 0.3 },
+          { "color": "red", "value": 0.6 }
+        ]}
+      }
+    },
+    {
+      "id": 4,
+      "title": "Model Accuracy",
+      "type": "gauge",
+      "gridPos": { "h": 8, "w": 6, "x": 6, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "model_accuracy{project=\"${project_name}\"}",
+          "legendFormat": "Accuracy"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Monthly Cloud Cost (USD)",
+      "type": "stat",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "expr": "sum(cloud_cost_usd{project=\"${project_name}\"})",
+          "legendFormat": "Cost"
+        }
+      ]
+    }
+  ]
+}

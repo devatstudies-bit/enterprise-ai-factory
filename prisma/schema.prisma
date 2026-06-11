@@ -1,0 +1,297 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+// ─── Auth (NextAuth v5 / Auth.js) ────────────────────────────────────────────
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  name          String
+  image         String?
+  role          UserRole  @default(VIEWER)
+  department    String?
+  emailVerified DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts      Account[]
+  sessions      Session[]
+  approvedSteps ProjectStep[] @relation("StepApprover")
+
+  @@index([email])
+}
+
+enum UserRole {
+  VIEWER
+  SUBMITTER
+  APPROVER
+  ADMIN
+}
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+  @@index([userId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Projects ────────────────────────────────────────────────────────────────
+
+model Project {
+  id               String        @id @default(cuid())
+  name             String
+  domain           ProjectDomain
+  priority         Priority
+  businessOwner    String
+  technicalOwner   String
+  problemStatement String
+  expectedOutcome  String
+  cloudStack       Json
+  status           ProjectStatus @default(INTAKE)
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+
+  steps           ProjectStep[]
+  pipelineRuns    PipelineRun[]
+  governanceItems GovernanceItem[]
+  aiRegistryEntry AiRegistryEntry?
+  valueMetrics    ValueMetric[]
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+enum ProjectStatus {
+  INTAKE
+  IN_REVIEW
+  APPROVED
+  PIPELINE_RUNNING
+  IN_PRODUCTION
+  RETIRED
+}
+
+enum ProjectDomain {
+  HEALTHCARE
+  FINANCE
+  OPERATIONS
+  HR
+  MARKETING
+  CUSTOMER_SERVICE
+  SUPPLY_CHAIN
+  OTHER
+}
+
+enum Priority {
+  CRITICAL
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// ─── Approval Steps (1–5) ─────────────────────────────────────────────────────
+
+model ProjectStep {
+  id          String     @id @default(cuid())
+  projectId   String
+  stepNumber  Int
+  stepName    StepName
+  status      StepStatus @default(PENDING)
+  approverId  String?
+  approvedAt  DateTime?
+  formData    Json?
+  notes       String?
+  submittedAt DateTime?
+  updatedAt   DateTime   @updatedAt
+
+  project  Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  approver User?   @relation("StepApprover", fields: [approverId], references: [id])
+
+  @@unique([projectId, stepNumber])
+  @@index([projectId])
+  @@index([status])
+}
+
+enum StepName {
+  INTAKE
+  VALUE_HYPOTHESIS
+  FEASIBILITY
+  RISK_CLASSIFICATION
+  DATA_READINESS
+}
+
+enum StepStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+// ─── Pipeline (steps 6–14) ────────────────────────────────────────────────────
+
+model PipelineRun {
+  id            String         @id @default(cuid())
+  projectId     String
+  triggeredBy   String
+  triggeredAt   DateTime       @default(now())
+  completedAt   DateTime?
+  overallStatus PipelineStatus @default(QUEUED)
+  jobId         String?        @unique
+
+  steps   PipelineStepRun[]
+  project Project           @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([overallStatus])
+}
+
+enum PipelineStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  PAUSED
+}
+
+model PipelineStepRun {
+  id            String             @id @default(cuid())
+  pipelineRunId String
+  stepNumber    Int
+  stepName      String
+  status        PipelineStepStatus @default(WAITING)
+  startedAt     DateTime?
+  completedAt   DateTime?
+  output        Json?
+  errorMessage  String?
+  retryCount    Int                @default(0)
+
+  pipelineRun PipelineRun @relation(fields: [pipelineRunId], references: [id], onDelete: Cascade)
+
+  @@unique([pipelineRunId, stepNumber])
+  @@index([pipelineRunId])
+}
+
+enum PipelineStepStatus {
+  WAITING
+  RUNNING
+  DONE
+  FAILED
+  NEEDS_REVIEW
+  SKIPPED
+}
+
+// ─── Governance ───────────────────────────────────────────────────────────────
+
+model GovernanceItem {
+  id         String             @id @default(cuid())
+  projectId  String
+  checkName  String
+  category   GovernanceCategory
+  status     GovernanceStatus   @default(PENDING)
+  evidence   String?
+  reviewedBy String?
+  reviewedAt DateTime?
+  dueDate    DateTime?
+  notes      String?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+  @@index([status])
+}
+
+enum GovernanceCategory {
+  REGISTRY
+  RISK
+  PRIVACY
+  SECURITY
+  MODEL_CARD
+  RELEASE
+}
+
+enum GovernanceStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  FAILED
+  NOT_APPLICABLE
+}
+
+// ─── AI Registry ─────────────────────────────────────────────────────────────
+
+model AiRegistryEntry {
+  id         String    @id @default(cuid())
+  projectId  String    @unique
+  registryId String    @unique
+  riskTier   String
+  modelType  String
+  aiPattern  String
+  dataOwner  String
+  deployedAt DateTime?
+  retiredAt  DateTime?
+  createdAt  DateTime  @default(now())
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+}
+
+model RegistrySequence {
+  id       Int @id @default(1)
+  lastUsed Int @default(0)
+}
+
+// ─── Value Realization ────────────────────────────────────────────────────────
+
+model ValueMetric {
+  id            String    @id @default(cuid())
+  projectId     String
+  metricName    String
+  baselineValue Float
+  targetValue   Float
+  currentValue  Float?
+  unit          String
+  period        String?
+  measuredAt    DateTime?
+  source        String?
+  notes         String?
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@index([projectId])
+}
